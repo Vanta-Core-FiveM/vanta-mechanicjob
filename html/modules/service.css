@@ -1,0 +1,30 @@
+/* OBD scanner page (right side, like the menus). */
+#mod-service { position: fixed; right: 4vw; top: 50%; transform: translateY(-50%); animation: mech-in 0.25s var(--v-ease, ease) both; }
+.svc-card { width: 380px; max-height: 86vh; overflow-y: auto; }
+.svc-top { display: flex; justify-content: space-between; align-items: baseline; margin: -4px 0 10px; }
+.svc-plate { color: var(--v-text-3); font: 600 12px/1 var(--v-mono); letter-spacing: 0.08em; }
+.svc-odo { color: var(--v-text-3); font: 500 12px/1 var(--v-font); }
+.svc-odo b { color: var(--v-text); font: 600 12px/1 var(--v-mono); }
+.svc-mil {
+    display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px;
+    background: rgba(255, 255, 255, 0.05); box-shadow: 0 0 0 1px var(--v-border);
+    color: var(--v-success); font: 700 13px/1 var(--v-font);
+}
+.svc-mil i { width: 10px; height: 10px; border-radius: 50%; background: currentColor; }
+.svc-mil.is-on { color: var(--v-warning); box-shadow: 0 0 0 1px currentColor; }
+.svc-mil.is-on i { box-shadow: 0 0 10px currentColor; }
+.svc-h { margin: 14px 0 8px; color: var(--v-text-2); font: 700 11px/1 var(--v-font); letter-spacing: 0.08em; text-transform: uppercase; }
+.svc-parts { display: grid; gap: 8px; }
+.svc-part { display: grid; grid-template-columns: 1fr auto; gap: 6px 10px; align-items: center; }
+.svc-part__row { grid-column: 1; display: flex; justify-content: space-between; gap: 8px; color: var(--v-text-2); font: 500 12px/1 var(--v-font); }
+.svc-part__row strong { color: var(--v-text); font-weight: 600; }
+.svc-bar { grid-column: 1; height: 6px; border-radius: 99px; background: rgba(255, 255, 255, 0.08); overflow: hidden; }
+.svc-bar i { display: block; height: 100%; background: var(--v-success); }
+.svc-part.is-worn .svc-bar i { background: var(--v-warning); }
+.svc-part.is-bad .svc-bar i { background: var(--v-danger); }
+.svc-part.is-bad .svc-part__row span { color: var(--v-danger); }
+.svc-replace { grid-column: 2; grid-row: 1 / span 2; padding: 6px 10px; font-size: 12px; }
+.svc-codes { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.svc-codes li { display: flex; gap: 10px; align-items: baseline; color: var(--v-text-2); font: 500 12px/1.35 var(--v-font); }
+.svc-codes code { flex: none; padding: 3px 6px; border-radius: 6px; background: var(--v-accent-soft); color: var(--v-text); font: 700 11px/1 var(--v-mono); }
+.svc-codes .svc-none { color: var(--v-text-3); }

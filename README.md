@@ -146,3 +146,32 @@ states no licence; credit to RAINMAD).
 ## License
 
 GPL-3.0, like qb-mechanicjob (see LICENSE).
+
+## Service & breakdowns
+
+Oil, spark plugs, battery, air filter, coolant and tyres wear as a car is driven. The wear comes from the
+server's own distance tracking (the same samples as the part wear above), so a client can't report or reset
+it. Each plate's state is kept in the per-plate store under `service` (saved for owned cars).
+
+- **Servicing:** a mechanic replaces a part with its item (`engine_oil`, `spark_plugs`, `car_battery`,
+  `air_filter`, `coolant`, `tyre_set`): use the item next to the car, or press Replace on the scanner page.
+  Server-timed like every other job; the item is used up, the part goes back to 100%, the mechanic gets XP
+  and it's added to their open work (`service_<part>` prices). Each part needs a skill level, and a part
+  above `Config.Service.ReplaceAbove` can't be replaced yet. `Config.Service.Tool` can require a tool
+  (e.g. `mech_toolkit`) that isn't used up.
+- **OBD scanner:** `obd_scanner` shows the car's fault codes and the condition of every part (anyone with
+  a scanner by default; `ScannerNeedsJob = true` for mechanics only).
+- **Breakdowns,** rolled by the server every `RollEvery` meters: a weak battery dies (the car won't start
+  until it's jump-started with `jumper_cables` or the battery is replaced), low coolant overheats the
+  engine (it stalls and smokes until it cools down), worn tyres go flat, low oil puts the car in limp mode
+  (capped speed and power) and worn plugs misfire. The driver's client enforces them.
+- **Check-engine light:** every driven car gets statebags the HUD (or anything else) can read:
+  `Entity(veh).state.checkEngine` (true while it has a fault), `.mechFaults` (the codes, e.g. `{ 'P0521' }`)
+  and `.mechBreakdown` (`{ battery, overheat, limp, misfire }`). The server checks them every few seconds
+  and puts back anything a client changed.
+- Export `GetServiceState(plate)` → `{ parts, faults, breakdowns, checkEngine }`. `/fix` resets it too.
+
+Security: no client event touches wear or breakdowns; the scanner, jobs and items check the job (where
+configured), the items, the skill, the distance to the car and the timing on the server.
+`tools/test_service.lua` (124 checks) covers wear, breakdowns, servicing, jump-starts, the scanner,
+statebags (including a client clearing them), usable items, /fix and persistence.
