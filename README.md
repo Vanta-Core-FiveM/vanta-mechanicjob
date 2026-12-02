@@ -280,3 +280,39 @@ shop's money. `tools/test_workshop.lua` covers each of these and fails if any of
   plus a "Mechanic" entry in the phone's dialer/services list that calls it with a message.
 - **vanta-banking (optional):** in `Ops.PayInvoice` after the invoice is marked paid,
   `TriggerEvent('vanta-banking:server:InvoicePaid', inv.id)` pays commission at once instead of within a minute.
+
+## Customs, dyno and stance (module `customs`)
+
+Files: `config/modules/customs.lua`, `server/modules/customs.lua`, `client/modules/customs.lua`,
+`html/modules/customs.js` / `.css`, `tools/test_customs.lua`.
+
+- **Customs menu.** Drive into a shop's customs spot (`Config.Customs.Shops[shop].menu`) and press [E] in the
+  driver's seat. An LS Customs-style browser (exterior and interior parts, wheels and tyre smoke, paint, neons,
+  xenons, tint, plates) previews every pick on your car locally and shows a running total; closing it puts the
+  car back. "Get quote" asks the server, which checks every option against the same lists as the cosmetic kits
+  and the paint booth (`Mech.Cosmetic`, `Mech.PaintJob`), against the car's mod counts (reported when the menu
+  opens, capped and pinned for the session) and prices it from `Config.Customs.Prices`. The customer accepts
+  that exact total and picks how to pay: from the bank when it's installed, or a vanta-banking invoice. Only the
+  owner can order for a player-owned car.
+- **Installing.** An on-duty mechanic of that shop walks up to the car at the spot and presses [E]: the order
+  page shows the lines and total, Install runs a timed job (`Mech.Actions.customs`). At the end the server
+  charges the customer (bank money goes into the shop's account), sends the mods to the vehicle's owner client
+  and saves them to `player_vehicles.mods`. The mechanic gets XP (not for their own car); the order is paid, so
+  it isn't added to their open work.
+- **Dyno.** Press [E] at a shop's dyno spot from a standing start. The server times the run
+  (`Config.Customs.Dyno.Duration`) and samples the car's own velocity; the client measures 0-100 km/h and top
+  speed every frame. A result only counts if it matches what the server saw, is within the model's limit
+  (`Dyno.Limits`, `Dyno.MaxSpeed`, `Dyno.MinAccel`) and nothing teleported. Results are saved per plate
+  (`customs.dyno = { last, before }`): after an upgrade (a customs order or a tiered part) the next run moves
+  the previous result to "before", so the menu shows before and after.
+- **Stance** (`stance_kit` + on-duty mechanic): ride height, camber front/rear and track width front/rear with
+  sliders and a live preview. The server checks each value against `Config.Customs.Stance.Limits`, saves it per
+  plate (`stance`) and puts it on the vehicle's `mechStance` state bag; every client draws it on stanced cars
+  nearby, and a car that spawns again (garage, restart) gets its saved stance back. The kit is a tool (kept,
+  `ConsumeKit = false`); an adjustment is billed as `Config.Billing.Prices.stance`.
+
+Security: clients only send which option they picked; prices, totals, counts, payment and timing are the
+server's. Tested in `tools/test_customs.lua` (156 checks): who may open, quote, accept and install; options
+outside the lists or the car's counts; duplicate slots; the exact total; payment by bank and invoice (and a
+customer who can't pay); expired and reused orders; dyno timing, speed and acceleration cross-checks, model
+limits, teleports and cooldowns; stance limits, the kit, saving, state bags and respawned cars.

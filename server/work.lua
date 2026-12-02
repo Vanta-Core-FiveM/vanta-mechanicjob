@@ -159,6 +159,8 @@ local function paintJob(data)
     return { patch = patch, sections = sections, color = first }
 end
 
+Mech.PaintJob = paintJob -- for the customs module (same checks as the booth)
+
 local function particles(veh, on, color)
     local here = GetEntityCoords(veh)
     for _, id in ipairs(GetPlayers()) do
