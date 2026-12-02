@@ -222,6 +222,7 @@ model is skipped). No new items: it uses the tiered and service parts, the mater
 `test_crafting.lua` (290 checks) covers the bench (who, where, skill, toolkit, materials, amounts, timing,
 walking off, no room), the lifts (who, where, occupied, moving, synced state, lowering mid-job), the jack
 (item, wheel, moving cars, taking and returning it, the right wheel) and the hoist (where, busy, other shops).
+
 ## Workshop, roadside calls and towing
 
 Files: `config/modules/workshop.lua`, `server/modules/workshop.lua`, `client/modules/workshop.lua`,
