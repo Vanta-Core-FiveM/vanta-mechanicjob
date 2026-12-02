@@ -1,33 +1,57 @@
 fx_version 'cerulean'
 game 'gta5'
 lua54 'yes'
-author 'Kakarot'
-description 'Allows players to repair/customize vehicles through a specified job'
-version '3.0.0'
+name 'vanta-mechanicjob'
+author 'Vanta Core (based on qb-mechanicjob by Kakarot)'
+description 'The mechanic job for Vanta Core: repairs, worn parts, upgrades, cosmetics, paint, nitrous and billing, all decided by the server'
+version '4.0.0'
+repository 'https://github.com/Vanta-Core-FiveM/vanta-mechanicjob'
+
+-- Resources that depend on qb-mechanicjob run with this one instead.
+provide 'qb-mechanicjob'
 
 shared_scripts {
-    '@qb-core/shared/locale.lua',
+    '@vanta-core/shared/locale.lua',
     'locales/en.lua',
     'locales/*.lua',
-    'config/*.lua',
+    'config/config.lua',
+    'config/const.lua',
 }
 
+-- No qb-menu, qb-input, PolyZone or progressbar needed: menus and forms are in the page.
 client_scripts {
-    'client/*.lua',
+    'lib/client.lua',
+    'lib/zones.lua',
+    'client/main.lua',
+    'client/repair.lua',
+    'client/performance.lua',
+    'client/cosmetic.lua',
+    'client/nitrous.lua',
+    'client/tunerchip.lua',
 }
 
 server_scripts {
     '@oxmysql/lib/MySQL.lua',
-    'server/main.lua'
+    'server/main.lua',
+    'server/status.lua',
+    'server/work.lua',
 }
 
 ui_page 'html/index.html'
 
 files {
-    'html/*',
+    'html/index.html',
+    'html/vanta.css',
+    'html/mechanic.css',
+    'html/app.js',
     'carcols_gen9.meta',
-    'carmodcols_gen9.meta'
+    'carmodcols_gen9.meta',
 }
 
 data_file 'CARCOLS_GEN9_FILE' 'carcols_gen9.meta'
 data_file 'CARMODCOLS_GEN9_FILE' 'carmodcols_gen9.meta'
+
+dependencies {
+    'vanta-core',
+    'oxmysql',
+}

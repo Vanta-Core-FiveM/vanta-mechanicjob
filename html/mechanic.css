@@ -1,0 +1,48 @@
+/* vanta-mechanicjob: list menus, forms and the tuner. Components come from vanta.css. */
+html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; }
+.is-hidden { display: none !important; }
+
+/* ── list menu and form: right side ── */
+.mech-menu { position: fixed; right: 4vw; top: 50%; transform: translateY(-50%); animation: mech-in 0.25s var(--v-ease, ease) both; }
+.mech-card { width: 340px; padding: 14px; background: rgba(8, 9, 12, 0.9); }
+.mech-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+.mech-head h3 { margin: 0; font: 700 15px/1.2 var(--v-font); }
+.mech-x {
+    display: grid; place-items: center; flex: none; width: 28px; height: 28px; border: 0; border-radius: 8px;
+    background: rgba(255, 255, 255, 0.06); color: var(--v-text-2); cursor: pointer; font: 600 16px/1 var(--v-font);
+}
+.mech-x:hover { color: var(--v-text); background: rgba(255, 255, 255, 0.12); }
+.mech-list { display: grid; gap: 6px; max-height: 62vh; overflow: auto; }
+.mech-item {
+    display: grid; gap: 3px; padding: 11px 12px; text-align: left; border: 0; border-radius: 10px; cursor: pointer;
+    font: 600 14px/1.2 var(--v-font); color: var(--v-text); background: rgba(255, 255, 255, 0.05);
+    box-shadow: 0 0 0 1px var(--v-border);
+}
+.mech-item:hover:not(:disabled) { background: var(--v-accent-soft); box-shadow: 0 0 0 1px var(--v-accent-line); }
+.mech-item:disabled { cursor: default; opacity: 0.6; }
+.mech-item small { font-weight: 500; font-size: 12px; color: var(--v-text-3); }
+.mech-empty { margin: 8px 0; color: var(--v-text-3); font: 500 13px var(--v-font); }
+
+.mech-form { display: grid; gap: 12px; max-height: 62vh; overflow: auto; }
+.mech-form select.v-input { appearance: none; cursor: pointer; }
+.mech-form select.v-input option { background: #111; color: var(--v-text); }
+.mech-color { display: flex; gap: 8px; align-items: center; }
+.mech-color input[type="color"] { width: 44px; height: 40px; padding: 0; border: 0; border-radius: 8px; background: none; cursor: pointer; }
+.mech-color .v-input { flex: 1; font-family: var(--v-mono); text-transform: uppercase; }
+.mech-actions { margin-top: 4px; }
+
+/* ── tuner: centred tablet ── */
+.mech-tuner { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(0, 0, 0, 0.35); }
+.mech-tuner__card { width: min(760px, 92vw); padding: 18px; background: rgba(8, 9, 12, 0.94); }
+.mech-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+.mech-tabs button {
+    height: 32px; padding: 0 12px; border: 0; border-radius: 8px; cursor: pointer;
+    font: 600 13px/1 var(--v-font); color: var(--v-text-2); background: rgba(255, 255, 255, 0.05);
+}
+.mech-tabs button[aria-pressed="true"] { color: var(--v-text); background: var(--v-accent-soft); box-shadow: 0 0 0 1px var(--v-accent-line); }
+.mech-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; max-height: 52vh; overflow: auto; padding: 2px; }
+.mech-fields .v-input.is-bad { border-color: var(--v-danger); }
+.mech-desc { min-height: 18px; margin: 12px 0 0; color: var(--v-text-3); font: 500 12px/1.4 var(--v-font); }
+.mech-tuner__foot { display: flex; gap: 8px; justify-content: flex-end; margin-top: 12px; }
+
+@keyframes mech-in { from { opacity: 0; transform: translate(10px, -50%); } to { opacity: 1; transform: translate(0, -50%); } }

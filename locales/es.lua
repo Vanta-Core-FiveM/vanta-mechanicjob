@@ -1,9 +1,9 @@
 local Translations = {
     success = {
         tuned = 'Vehículo tuneado',
-        installed = '%s instalado',
+        installed = '%{part} instalado',
         repaired = 'Vehículo reparado',
-        part_repaired = '%s reparado',
+        part_repaired = '%{part} reparado',
         tire_repaired = 'Neumático reparado',
         cleaned = 'Vehículo limpiado',
     },
@@ -78,8 +78,8 @@ local Translations = {
     },
     progress = {
         nitrous = 'Conectando nitro',
-        installing = 'Instalando %s',
-        repairing = 'Reparando %s',
+        installing = 'Instalando %{part}',
+        repairing = 'Reparando %{part}',
         repair_vehicle = 'Reparando vehículo',
         repair_tire = 'Reparando neumáticos',
         cleaning = 'Limpiando el vehículo',
@@ -87,7 +87,7 @@ local Translations = {
     }
 }
 
-if GetConvar('qb_locale', 'en') == 'es' then
+if GetConvar('vanta_locale', GetConvar('qb_locale', 'en')) == 'es' then
     Lang = Locale:new({
         phrases = Translations,
         warnOnMissing = true,

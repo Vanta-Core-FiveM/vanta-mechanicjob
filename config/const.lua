@@ -117,8 +117,6 @@ Config.ExteriorCategories = {
     { label = 'Right Fender',  id = 9 },
     { label = 'Roof',          id = 10 },
     { label = 'Hydraulics',    id = 21 },
-    { label = 'Headlights',    id = 22 },
-    { label = 'Tire Smoke',    id = 20 },
     { label = 'Rear Wheels',   id = 24 },
     { label = 'Plate Holder',  id = 25 },
     { label = 'Vanity Plates', id = 26 },
@@ -494,3 +492,23 @@ if Config.ColorFavorites then
         { label = 'My Custom Paint Name!', hex = '' }
     }
 end
+
+-- The server can't read a vehicle's class, so it skips these vehicle types (GetVehicleType) and models instead
+Config.IgnoreTypes = { boat = true, heli = true, plane = true, submarine = true, train = true, trailer = true }
+Config.IgnoreModels = { 'bmx', 'cruiser', 'fixter', 'scorcher', 'tribike', 'tribike2', 'tribike3', 'inductor', 'inductor2' }
+
+-- Mod slot -> the key vanta-core's GetVehicleProperties / SetVehicleProperties use for it
+Config.ModKeys = {
+    [0] = 'modSpoilers', [1] = 'modFrontBumper', [2] = 'modRearBumper', [3] = 'modSideSkirt', [4] = 'modExhaust',
+    [5] = 'modFrame', [6] = 'modGrille', [7] = 'modHood', [8] = 'modFender', [9] = 'modRightFender', [10] = 'modRoof',
+    [11] = 'modEngine', [12] = 'modBrakes', [13] = 'modTransmission', [14] = 'modHorns', [15] = 'modSuspension',
+    [16] = 'modArmor', [21] = 'modKit21', [23] = 'modFrontWheels', [24] = 'modBackWheels', [25] = 'modPlateHolder',
+    [26] = 'modVanityPlate', [27] = 'modTrimA', [28] = 'modOrnaments', [29] = 'modDashboard', [30] = 'modDial',
+    [31] = 'modDoorSpeaker', [32] = 'modSeats', [33] = 'modSteeringWheel', [34] = 'modShifterLeavers',
+    [35] = 'modAPlate', [36] = 'modSpeakers', [37] = 'modTrunk', [38] = 'modHydrolic', [39] = 'modEngineBlock',
+    [40] = 'modAirFilter', [41] = 'modStruts', [42] = 'modArchCover', [43] = 'modAerials', [44] = 'modTrimB',
+    [45] = 'modTank', [46] = 'modWindows', [47] = 'modKit47', [48] = 'modLivery', [49] = 'modKit49', [50] = 'modKit50',
+}
+
+-- Performance parts: item suffix -> mod slot (turbo is a toggle)
+Config.PerformanceMods = { armor = 16, brakes = 12, engine = 11, suspension = 15, transmission = 13, turbo = 18 }

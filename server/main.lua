@@ -1,368 +1,253 @@
-local QBCore = exports['qb-core']:GetCoreObject({ 'Functions', 'Commands' })
-local sharedItems = exports['qb-core']:GetShared('Items')
-local vehicleComponents = {}
-local drivingDistance = {}
-local tunedVehicles = {}
-local nitrousVehicles = {}
+-- vanta-mechanicjob server: shared helpers, the shops (duty is vanta-core's, stash, job vehicles), billing
+-- and the admin /fix. Clients only ask: the server checks the job, duty, distance, items and timing itself.
+-- server/status.lua keeps vehicle wear per plate, server/work.lua runs every repair, upgrade and paint job.
 
--- Functions
+Core = exports['vanta-core']:GetCoreObject()
+AddEventHandler('Vanta:Server:UpdateObject', function() Core = exports['vanta-core']:GetCoreObject() end)
 
-function Trim(plate)
-    return (string.gsub(plate, '^%s*(.-)%s*$', '%1'))
+Mech = {} -- shared by the server files (and the tests)
+
+function Mech.Now() return GetGameTimer() end
+
+local function invName() return Core.Config.Integrations and Core.Config.Integrations.Inventory or 'vanta-inventory' end
+function Mech.Inventory() return exports[invName()] end
+
+function Mech.ItemBox(src, name, kind)
+    local item = Core.Shared.Items[name]
+    if item then TriggerClientEvent(invName() .. ':client:ItemBox', src, item, kind) end
 end
 
-local function IsVehicleOwned(plate)
-    local result = MySQL.scalar.await('SELECT 1 from player_vehicles WHERE plate = ?', { plate })
-    if result then return true end
-    return false
+function Mech.Notify(src, key, kind, subs)
+    if not src or src == 0 then return end
+    Core.Functions.Notify(src, Lang:t(key, subs), kind or 'primary')
 end
 
-local function IsVehicleOwnedBy(plate, citizenid)
-    local result = MySQL.scalar.await('SELECT 1 FROM player_vehicles WHERE plate = ? AND citizenid = ?', { plate, citizenid })
-    if result then return true end
-    return false
+function Mech.Plate(plate)
+    if type(plate) ~= 'string' then return nil end
+    plate = plate:gsub('^%s+', ''):gsub('%s+$', ''):upper()
+    return plate ~= '' and plate or nil
 end
 
-local function PlayerHasMechanicJob(src)
-    local Player = exports['qb-core']:GetPlayer(src)
-    if not Player then return false end
-    return Player.PlayerData.job.type == 'mechanic'
+function Mech.Coords(src)
+    local ped = GetPlayerPed(src)
+    if not ped or ped == 0 then return nil end
+    return GetEntityCoords(ped)
 end
 
-local function StartParticles(coords, netId, color)
-    for _, playerId in ipairs(GetPlayers()) do
-        local playerPed = GetPlayerPed(playerId)
-        local playerCoords = GetEntityCoords(playerPed)
-        local distance = #(coords - playerCoords)
-        if distance < 10 then
-            Player(playerId).state:set('paint_particles', true, false)
-            TriggerClientEvent('qb-mechanicjob:client:startParticles', playerId, netId, color)
-        end
-    end
+function Mech.Dist(a, b)
+    if not a or not b then return math.huge end
+    return #(vector3(a.x, a.y, a.z) - vector3(b.x, b.y, b.z))
 end
 
-local function StopParticles()
-    for _, playerId in ipairs(GetPlayers()) do
-        if Player(playerId).state.paint_particles then
-            Player(playerId).state:set('paint_particles', false, false)
-            TriggerClientEvent('qb-mechanicjob:client:stopParticles', playerId)
-        end
-    end
+local lastAction = {}
+--- false if src did `kind` less than `ms` ago
+function Mech.RateLimit(src, kind, ms)
+    local t = lastAction[src] or {}
+    lastAction[src] = t
+    if t[kind] and Mech.Now() - t[kind] < ms then return false end
+    t[kind] = Mech.Now()
+    return true
 end
 
-local function LerpColor(colorFrom, colorTo, fraction)
-    return {
-        r = colorFrom.r + (colorTo.r - colorFrom.r) * fraction,
-        g = colorFrom.g + (colorTo.g - colorFrom.g) * fraction,
-        b = colorFrom.b + (colorTo.b - colorFrom.b) * fraction
-    }
+-- ── Jobs ───────────────────────────────────────────────────────────────────
+
+--- The player's job if they're a mechanic (job type 'mechanic' or one of the shop jobs), optionally on duty.
+function Mech.MechanicJob(src, needDuty)
+    local Player = Core.Functions.GetPlayer(src)
+    local job = Player and Player.PlayerData.job
+    if not job then return nil end
+    if job.type ~= 'mechanic' and not Config.Shops[job.name] then return nil end
+    if needDuty and not job.onduty then return nil end
+    return job, Player
 end
 
-local function TransitionVehicleColor(vehicle, section, currentColor, targetColor, duration)
-    local startTime = GetGameTimer()
-    local endTime = startTime + duration
-    while GetGameTimer() <= endTime do
-        local currentTime = GetGameTimer()
-        local fraction = (currentTime - startTime) / duration
-        local newColor = LerpColor(currentColor, targetColor, fraction)
-        if section == 'primary' then
-            SetVehicleCustomPrimaryColour(vehicle, math.floor(newColor.r), math.floor(newColor.g), math.floor(newColor.b))
-        elseif section == 'secondary' then
-            SetVehicleCustomSecondaryColour(vehicle, math.floor(newColor.r), math.floor(newColor.g), math.floor(newColor.b))
-        end
-        Wait(0)
-    end
+--- Can this player use this shop's stash, garage and paint booth? (Managed shops: only that job.)
+function Mech.ShopAccess(src, shopName)
+    local shop = Config.Shops[shopName]
+    local job = Mech.MechanicJob(src, true)
+    if not shop or not job then return false end
+    if shop.managed and job.name ~= shopName then return false end
+    return true
 end
 
-local function GetPaintTypeIndex(type)
-    if type == 'metallic' then return 0 end
-    if type == 'matte' then return 12 end
-    if type == 'chrome' then return 120 end
-    return 0
+--- Does this action need an on-duty mechanic (Config.RequireJob), and is the player one?
+function Mech.JobOk(src, needsJob)
+    if not needsJob then return Core.Functions.GetPlayer(src) ~= nil end
+    return Mech.MechanicJob(src, true) ~= nil
 end
 
--- Callbacks
+-- ── Vehicles ───────────────────────────────────────────────────────────────
 
-QBCore.Functions.CreateCallback('qb-mechanicjob:server:getnitrousVehicles', function(_, cb)
-    cb(nitrousVehicles)
-end)
+local ignoredModels = {}
+for _, name in ipairs(Config.IgnoreModels or {}) do ignoredModels[joaat(name)] = true end
 
-QBCore.Functions.CreateCallback('qb-mechanicjob:server:checkTune', function(_, cb, plate)
-    if not tunedVehicles[plate] then cb(false) end
-    cb(tunedVehicles[plate])
-end)
+function Mech.Ignored(veh)
+    return Config.IgnoreTypes[GetVehicleType(veh) or ''] == true or ignoredModels[GetEntityModel(veh)] == true
+end
 
-QBCore.Functions.CreateCallback('qb-mechanicjob:server:getVehicleStatus', function(_, cb, plate)
-    if not vehicleComponents[plate] then cb(false) end
-    cb(vehicleComponents[plate])
-end)
+--- The vehicle for a network id, with its plate, if it exists and is within maxDist of src.
+function Mech.Vehicle(src, netId, maxDist)
+    netId = tonumber(netId)
+    if not netId then return nil end
+    local veh = NetworkGetEntityFromNetworkId(netId)
+    if not veh or veh == 0 or not DoesEntityExist(veh) or GetEntityType(veh) ~= 2 then return nil end
+    if maxDist and Mech.Dist(Mech.Coords(src), GetEntityCoords(veh)) > maxDist then return nil end
+    return veh, Mech.Plate(GetVehicleNumberPlateText(veh))
+end
 
-QBCore.Functions.CreateCallback('qb-mechanicjob:server:hasPermission', function(source, cb)
-    if QBCore.Functions.HasPermission(source, { 'god', 'admin', 'command' }) then
-        cb(true)
-    else
-        cb(false)
-    end
-end)
+--- Sends a change to the client that owns the vehicle (only the owner's changes stick and sync).
+function Mech.Apply(src, veh, payload)
+    local owner = NetworkGetEntityOwner(veh)
+    if not owner or owner <= 0 then owner = src end
+    TriggerClientEvent('vanta-mechanicjob:client:Apply', owner, NetworkGetNetworkIdFromEntity(veh), payload)
+end
 
--- Events
+--- Saves a (server-built) property change into player_vehicles.mods, for player-owned vehicles.
+function Mech.SaveProps(plate, patch)
+    if not plate or type(patch) ~= 'table' then return false end
+    local row = MySQL.scalar.await('SELECT mods FROM player_vehicles WHERE plate = ? LIMIT 1', { plate })
+    if not row then return false end
+    local ok, mods = pcall(json.decode, row)
+    if not ok or type(mods) ~= 'table' then mods = {} end
+    for k, v in pairs(patch) do mods[k] = v end
+    MySQL.update('UPDATE player_vehicles SET mods = ? WHERE plate = ?', { json.encode(mods), plate })
+    return true
+end
 
-RegisterNetEvent('qb-mechanicjob:server:stash', function(data)
+-- ── Shops: stash and job vehicles ──────────────────────────────────────────
+
+local function nearShop(src, shopName, point, maxDist)
+    local shop = Config.Shops[shopName]
+    local spot = shop and point(shop)
+    return spot ~= nil and Mech.Dist(Mech.Coords(src), spot) <= maxDist
+end
+
+RegisterNetEvent('vanta-mechanicjob:server:OpenStash', function(shopName)
     local src = source
-    local shopName = data.job
-    if not Config.Shops[shopName] then return end
-    local Player = exports['qb-core']:GetPlayer(src)
-    if not Player then return end
-    if Config.Shops[shopName].managed and Player.PlayerData.job.name ~= shopName then return end
-    local playerPed = GetPlayerPed(src)
-    local playerCoords = GetEntityCoords(playerPed)
-    local stashCoords = Config.Shops[shopName].stash
-    if #(playerCoords - stashCoords) < 2.5 then
-        local stashName = shopName .. '_stash'
-        exports['qb-inventory']:OpenInventory(src, stashName, {
-            maxweight = 4000000,
-            slots = 100,
+    if type(shopName) ~= 'string' or not Mech.ShopAccess(src, shopName) then return end
+    if not nearShop(src, shopName, function(s) return s.stash end, 3.0) then return end
+    Mech.Inventory():OpenInventory(src, shopName .. '_stash', { maxweight = 4000000, slots = 100 })
+end)
+
+local shopVehicles = {} -- [entity] = shopName: only these can be put back in a shop garage
+
+Core.Functions.CreateCallback('vanta-mechanicjob:server:TakeVehicle', function(source, cb, shopName, model)
+    local shop = Config.Shops[shopName]
+    local garage = shop and shop.vehicles
+    if not garage or type(model) ~= 'string' or not Mech.ShopAccess(source, shopName) then return cb(nil) end
+    if Mech.Dist(Mech.Coords(source), garage.withdraw) > 10.0 then return cb(nil) end
+    local listed = false
+    for _, name in ipairs(garage.list) do if name == model then listed = true end end
+    if not listed or not Mech.RateLimit(source, 'vehicle', 5000) then return cb(nil) end
+
+    local veh = Core.Functions.SpawnVehicle(source, model, garage.spawn, true)
+    if not veh or veh == 0 or not DoesEntityExist(veh) then return cb(nil) end
+    local plate = 'MECH' .. tostring(math.random(1000, 9999))
+    SetVehicleNumberPlateText(veh, plate)
+    shopVehicles[veh] = shopName
+    -- keys come from the server (vanta-vehiclekeys refuses keys a client asks for on its own)
+    for _, keys in ipairs({ 'vanta-vehiclekeys', 'qb-vehiclekeys' }) do
+        if GetResourceState(keys) == 'started' then
+            pcall(function() exports[keys]:GiveKeys(source, plate) end)
+            break
+        end
+    end
+    cb(NetworkGetNetworkIdFromEntity(veh))
+end)
+
+-- Parking a shop vehicle: only one this resource spawned, that you're driving, at that shop's garage
+RegisterNetEvent('vanta-mechanicjob:server:StoreVehicle', function(shopName)
+    local src = source
+    local shop = Config.Shops[shopName]
+    if not shop or not shop.vehicles or not Mech.ShopAccess(src, shopName) then return end
+    local ped = GetPlayerPed(src)
+    local veh = GetVehiclePedIsIn(ped, false)
+    if not veh or veh == 0 or not shopVehicles[veh] or GetPedInVehicleSeat(veh, -1) ~= ped then
+        return Mech.Notify(src, 'error.not_shop_vehicle', 'error')
+    end
+    if Mech.Dist(GetEntityCoords(veh), shop.vehicles.withdraw) > 15.0 then return end
+    shopVehicles[veh] = nil
+    DeleteEntity(veh)
+end)
+
+-- ── Billing (vanta-banking invoices) ───────────────────────────────────────
+
+local work = {} -- [src] = { total, count, kinds = { [kind] = n }, at }
+
+--- Adds a finished job to the mechanic's open work, priced from the server config.
+function Mech.AddWork(src, kind)
+    local price = Config.Billing.Enabled and Config.Billing.Prices[kind]
+    if not price or price <= 0 or not Mech.MechanicJob(src, true) then return end
+    local w = work[src]
+    if not w or Mech.Now() - w.at > Config.Billing.Expire * 60000 then w = { total = 0, count = 0, kinds = {} } end
+    w.total = w.total + price
+    w.count = w.count + 1
+    w.kinds[kind] = (w.kinds[kind] or 0) + 1
+    w.at = Mech.Now()
+    work[src] = w
+end
+
+function Mech.OpenWork(src)
+    local w = work[src]
+    if not w or Mech.Now() - w.at > Config.Billing.Expire * 60000 then return nil end
+    return w
+end
+
+--- Bills the player `target` (next to the mechanic) for the mechanic's open work. Returns the invoice id.
+function Mech.Bill(src, target)
+    local job, Player = Mech.MechanicJob(src, true)
+    if not job then return Mech.Notify(src, 'error.not_mechanic', 'error') end
+    if not Config.Billing.Enabled or GetResourceState('vanta-banking') ~= 'started' then return Mech.Notify(src, 'error.no_billing', 'error') end
+    if not Mech.RateLimit(src, 'bill', 5000) then return Mech.Notify(src, 'error.slow_down', 'error') end
+    local w = Mech.OpenWork(src)
+    if not w or w.total <= 0 then return Mech.Notify(src, 'error.no_work', 'error') end
+    target = tonumber(target)
+    local Customer = target and Core.Functions.GetPlayer(target)
+    if not Customer or target == src then return Mech.Notify(src, 'error.no_player', 'error') end
+    if Mech.Dist(Mech.Coords(src), Mech.Coords(target)) > Config.Billing.Distance then return Mech.Notify(src, 'error.no_player', 'error') end
+
+    local parts = {}
+    for kind, n in pairs(w.kinds) do parts[#parts + 1] = ('%s x%d'):format(Lang:t('work.' .. kind), n) end
+    table.sort(parts)
+    local ok, id = pcall(function()
+        return exports['vanta-banking']:CreateInvoice({
+            kind = 'invoice', senderType = 'job', sender = job.name, senderName = job.label or job.name,
+            recipient = Customer.PlayerData.citizenid, amount = w.total,
+            reason = (Lang:t('work.reason') .. ': ' .. table.concat(parts, ', ')):sub(1, 120),
         })
-    end
-end)
-
-RegisterNetEvent('qb-mechanicjob:server:sprayVehicleCustom', function(netId, section, type, color)
-    local vehicle = NetworkGetEntityFromNetworkId(netId)
-    local vehicleCoords = GetEntityCoords(vehicle)
-    local paintTypeIndex = GetPaintTypeIndex(type)
-    FreezeEntityPosition(vehicle, true)
-    StartParticles(vehicleCoords, netId, color)
-    local r, g, b
-    if section == 'primary' then
-        local _, colorSecondary = GetVehicleColours(vehicle)
-        SetVehicleColours(vehicle, paintTypeIndex, colorSecondary)
-        r, g, b = GetVehicleCustomPrimaryColour(vehicle)
-    elseif section == 'secondary' then
-        local colorPrimary, _ = GetVehicleColours(vehicle)
-        SetVehicleColours(vehicle, colorPrimary, paintTypeIndex)
-        r, g, b = GetVehicleCustomSecondaryColour(vehicle)
-    end
-    local currentColor = { r = r, g = g, b = b }
-    TransitionVehicleColor(vehicle, section, currentColor, color, Config.PaintTime * 1000)
-    StopParticles()
-    FreezeEntityPosition(vehicle, false)
-end)
-
-RegisterNetEvent('qb-mechanicjob:server:sprayVehicle', function(netId, primary, secondary, pearlescent, wheel, colors)
-    local vehicle = NetworkGetEntityFromNetworkId(netId)
-    local vehicleCoords = GetEntityCoords(vehicle)
-    FreezeEntityPosition(vehicle, true)
-
-    if colors.primary then
-        StartParticles(vehicleCoords, netId, colors.primary)
-        Wait(Config.PaintTime * 1000)
-        -- local _, colorSecondary = GetVehicleColours(vehicle)
-        -- ClearVehicleCustomPrimaryColour(vehicle) -- does not exist yet
-        -- SetVehicleColours(vehicle, tonumber(primary), colorSecondary)
-        TriggerClientEvent('qb-mechanicjob:client:vehicleSetColors', -1, netId, 'primary', primary)
-        StopParticles()
-    end
-
-    if colors.secondary then
-        StartParticles(vehicleCoords, netId, colors.secondary)
-        Wait(Config.PaintTime * 1000)
-        -- local colorPrimary, _ = GetVehicleColours(vehicle)
-        -- ClearVehicleCustomSecondaryColour(vehicle) -- does not exist yet
-        -- SetVehicleColours(vehicle, colorPrimary, tonumber(secondary))
-        TriggerClientEvent('qb-mechanicjob:client:vehicleSetColors', -1, netId, 'secondary', secondary)
-        StopParticles()
-    end
-
-    if colors.pearlescent then
-        StartParticles(vehicleCoords, netId, colors.pearlescent)
-        Wait(Config.PaintTime * 1000)
-        -- local pearlescentColor, wheelColor = GetVehicleExtraColours(vehicle) -- does not exist yet
-        -- SetVehicleExtraColours(vehicle, tonumber(pearlescent) or pearlescentColor, tonumber(wheel) or wheelColor) -- does not exist yet
-        TriggerClientEvent('qb-mechanicjob:client:vehicleSetColors', -1, netId, 'pearlescent', pearlescent)
-        StopParticles()
-    end
-
-    if colors.wheel then
-        StartParticles(vehicleCoords, netId, colors.wheel)
-        Wait(Config.PaintTime * 1000)
-        -- local pearlescentColor, wheelColor = GetVehicleExtraColours(vehicle) -- does not exist yet
-        -- SetVehicleExtraColours(vehicle, tonumber(pearlescent) or pearlescentColor, tonumber(wheel) or wheelColor) -- does not exist yet
-        TriggerClientEvent('qb-mechanicjob:client:vehicleSetColors', -1, netId, 'wheel', wheel)
-        StopParticles()
-    end
-
-    FreezeEntityPosition(vehicle, false)
-end)
-
-RegisterNetEvent('qb-mechanicjob:server:syncNitrous', function(plate, hasnitro, level)
-    if not nitrousVehicles[plate] then
-        nitrousVehicles[plate] = { hasnitro = hasnitro, level = level }
-    else
-        nitrousVehicles[plate].hasnitro = hasnitro
-        nitrousVehicles[plate].level = level
-    end
-end)
-
-RegisterNetEvent('qb-mechanicjob:server:syncNitrousFlames', function(netId, toggle)
-    TriggerClientEvent('qb-mechanicjob:client:syncNitrousFlames', -1, netId, toggle)
-end)
-
-RegisterNetEvent('qb-mechanicjob:server:tuneStatus', function(plate)
-    if not tunedVehicles[plate] then
-        tunedVehicles[plate] = true
-    end
-end)
-
-RegisterNetEvent('qb-mechanicjob:server:SaveVehicleProps', function(vehicleProps)
-    local src = source
-    local Player = exports['qb-core']:GetPlayer(src)
-    if not Player then return end
-    local plate = vehicleProps.plate
-    local citizenid = Player.PlayerData.citizenid
-    -- Allow if the caller owns the vehicle or is an active mechanic
-    if not (IsVehicleOwnedBy(plate, citizenid) or PlayerHasMechanicJob(src)) then return end
-    MySQL.update('UPDATE player_vehicles SET mods = ? WHERE plate = ?', { json.encode(vehicleProps), plate })
-end)
-
-RegisterNetEvent('qb-mechanicjob:server:repairVehicleComponent', function(plate, component)
-    if plate and component then
-        if not vehicleComponents[plate] then return end
-        if vehicleComponents[plate][component] then
-            vehicleComponents[plate][component] = 100
-        end
-    end
-end)
-
-RegisterNetEvent('qb-mechanicjob:server:updateVehicleComponents', function(plate, componentData)
-    local src = source
-    local Player = exports['qb-core']:GetPlayer(src)
-    if not Player then return end
-    if not (IsVehicleOwnedBy(plate, Player.PlayerData.citizenid) or PlayerHasMechanicJob(src)) then return end
-    if plate and componentData then
-        vehicleComponents[plate] = componentData
-    end
-    local isOwned = IsVehicleOwned(plate)
-    if isOwned then MySQL.update('UPDATE player_vehicles SET status = ? WHERE plate = ?', { json.encode(vehicleComponents[plate]), plate }) end
-end)
-
-RegisterNetEvent('qb-mechanicjob:server:updateDrivingDistance', function(plate, distance)
-    if plate and distance then
-        if drivingDistance[plate] then
-            drivingDistance[plate] = drivingDistance[plate] + distance
-        else
-            drivingDistance[plate] = distance
-        end
-    end
-    local isOwned = IsVehicleOwned(plate)
-    if isOwned then MySQL.update('UPDATE player_vehicles SET drivingdistance = drivingdistance + ? WHERE plate = ?', { drivingDistance[plate], plate }) end
-end)
-
-RegisterNetEvent('qb-mechanicjob:server:removeItem', function(part, amount)
-    local src = source
-    local Player = exports['qb-core']:GetPlayer(src)
-    if not Player then return end
-    if not amount then amount = 1 end
-    if not exports['qb-inventory']:RemoveItem(src, part, amount, false, 'qb-mechanicjob:server:removeItem') then DropPlayer(src, 'qb-mechanicjob:server:removeItem') end
-    TriggerClientEvent('qb-inventory:client:ItemBox', src, sharedItems[part], 'remove')
-end)
-
--- Items
-
-local performanceParts = {
-    'veh_armor',
-    'veh_brakes',
-    'veh_engine',
-    'veh_suspension',
-    'veh_transmission',
-    'veh_turbo',
-}
-
-for i = 1, #performanceParts do
-    QBCore.Functions.CreateUseableItem(performanceParts[i], function(source, item)
-        local Player = exports['qb-core']:GetPlayer(source)
-        if not Player then return end
-        if Config.RequireJob and Player.PlayerData.job.type ~= 'mechanic' then return end
-        TriggerClientEvent('qb-mechanicjob:client:installPart', source, item.name)
     end)
+    if not ok or not id then return Mech.Notify(src, 'error.no_billing', 'error') end
+    work[src] = nil
+    Mech.Notify(src, 'success.billed', 'success', { amount = w.total })
+    TriggerEvent('qb-log:server:CreateLog', 'mechanic', 'Mechanic invoice', 'green',
+        ('%s (%s) billed %s $%d'):format(GetPlayerName(src) or '?', Player.PlayerData.citizenid, Customer.PlayerData.citizenid, w.total))
+    return id
 end
 
-local cosmeticParts = {
-    'veh_interior',
-    'veh_exterior',
-    'veh_wheels',
-    'veh_neons',
-    'veh_xenons',
-    'veh_tint',
-    'veh_plates',
-}
-
-for i = 1, #cosmeticParts do
-    QBCore.Functions.CreateUseableItem(cosmeticParts[i], function(source, item)
-        local Player = exports['qb-core']:GetPlayer(source)
-        if not Player then return end
-        if Config.RequireJob and Player.PlayerData.job.type ~= 'mechanic' then return end
-        TriggerClientEvent('qb-mechanicjob:client:installCosmetic', source, item.name)
-    end)
-end
-
-QBCore.Functions.CreateUseableItem('veh_toolbox', function(source)
-    local Player = exports['qb-core']:GetPlayer(source)
-    if not Player then return end
-    if Config.RequireJob and Player.PlayerData.job.type ~= 'mechanic' then return end
-    TriggerClientEvent('qb-mechanicjob:client:PartsMenu', source)
+RegisterNetEvent('vanta-mechanicjob:server:Bill', function(target)
+    Mech.Bill(source, target)
 end)
 
-QBCore.Functions.CreateUseableItem('tunerlaptop', function(source)
-    local Player = exports['qb-core']:GetPlayer(source)
-    if not Player then return end
-    if Config.RequireJob and Player.PlayerData.job.type ~= 'mechanic' then return end
-    TriggerClientEvent('qb-mechanicjob:client:openChip', source)
+Core.Functions.CreateCallback('vanta-mechanicjob:server:OpenWork', function(source, cb)
+    local w = Mech.MechanicJob(source, true) and Mech.OpenWork(source)
+    cb(w and w.total or 0)
 end)
 
-QBCore.Functions.CreateUseableItem('nitrous', function(source)
-    local Player = exports['qb-core']:GetPlayer(source)
-    if not Player then return end
-    if Config.RequireJob and Player.PlayerData.job.type ~= 'mechanic' then return end
-    TriggerClientEvent('qb-mechanicjob:client:installNitrous', source)
+Core.Commands.Add('mechbill', Lang:t('commands.mechbill'), { { name = 'id', help = Lang:t('commands.player_id') } }, true, function(source, args)
+    Mech.Bill(source, args[1])
 end)
 
-QBCore.Functions.CreateUseableItem('tirerepairkit', function(source)
-    local Player = exports['qb-core']:GetPlayer(source)
-    if not Player then return end
-    TriggerClientEvent('qb-mechanicjob:client:repairTire', source)
-end)
+-- ── Admin ──────────────────────────────────────────────────────────────────
 
-QBCore.Functions.CreateUseableItem('repairkit', function(source)
-    local Player = exports['qb-core']:GetPlayer(source)
-    if not Player then return end
-    TriggerClientEvent('qb-mechanicjob:client:repairVehicle', source)
-end)
-
-QBCore.Functions.CreateUseableItem('advancedrepairkit', function(source)
-    local Player = exports['qb-core']:GetPlayer(source)
-    if not Player then return end
-    TriggerClientEvent('qb-mechanicjob:client:repairVehicleFull', source)
-end)
-
-QBCore.Functions.CreateUseableItem('cleaningkit', function(source)
-    local Player = exports['qb-core']:GetPlayer(source)
-    if not Player then return end
-    TriggerClientEvent('qb-mechanicjob:client:cleanVehicle', source)
-end)
-
--- Commands
-
-QBCore.Commands.Add('fix', 'Repair your vehicle (Admin Only)', {}, false, function(source)
+Core.Commands.Add('fix', Lang:t('commands.fix'), {}, false, function(source)
     local ped = GetPlayerPed(source)
-    local vehicle = GetVehiclePedIsIn(ped, false)
-    if not vehicle then return end
-    local plate = GetVehicleNumberPlateText(vehicle)
-    if not plate then return end
-    local trimmedPlate = Trim(plate)
-    if vehicleComponents[trimmedPlate] then
-        for k in pairs(vehicleComponents[trimmedPlate]) do
-            vehicleComponents[trimmedPlate][k] = 100
-        end
-    end
-    TriggerClientEvent('qb-mechanicjob:client:fixEverything', source)
+    local veh = ped ~= 0 and GetVehiclePedIsIn(ped, false) or 0
+    if veh == 0 then return end
+    Mech.ResetStatus(Mech.Plate(GetVehicleNumberPlateText(veh)))
+    Mech.Apply(source, veh, { repair = 'everything' })
 end, 'admin')
+
+AddEventHandler('playerDropped', function()
+    local src = source
+    lastAction[src], work[src] = nil, nil
+end)

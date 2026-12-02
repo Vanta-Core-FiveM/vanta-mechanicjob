@@ -1,28 +1,50 @@
 Config = {}
-Config.RequireJob = true                       -- do you need a mech job to use parts?
-Config.FuelResource = 'LegacyFuel'             -- supports any that has a GetFuel() and SetFuel() export
 
-Config.PaintTime = 5                           -- how long it takes to paint a vehicle in seconds
-Config.ColorFavorites = false                  -- add your own colors to the favorites menu (see bottom of const.lua)
+-- vanta-target interactions (on by default; `setr UseTarget false` in server.cfg for [E] prompts)
+Config.UseTarget = GetConvar('UseTarget', 'true') ~= 'false' and GetResourceState('vanta-target') ~= 'missing'
 
-Config.NitrousBoost = 1.8                      -- how much boost nitrous gives (want this above 1.0)
-Config.NitrousUsage = 0.1                      -- how much nitrous is used per frame while holding key
+Config.RequireJob = true          -- parts, upgrades, cosmetics, nitrous and the tuner need an on-duty mechanic
+Config.RepairKitsNeedJob = false  -- repairkit / advancedrepairkit / tirerepairkit / cleaningkit: anyone can use them
+Config.FuelResource = 'LegacyFuel' -- any resource with GetFuel() and SetFuel() exports (skipped if it isn't running)
 
-Config.UseDistance = true                      -- enable/disable saving vehicle distance
-Config.UseDistanceDamage = true                -- damage vehicle engine health based on vehicle distance
-Config.UseWearableParts = true                 -- enable/disable wearable parts
-Config.WearablePartsChance = 1                 -- chance of wearable parts being damaged while driving if enabled
-Config.WearablePartsDamage = math.random(1, 2) -- how much wearable parts are damaged when damaged if enabled
-Config.DamageThreshold = 25                    -- how worn a part needs to be or below to apply an effect if enabled
-Config.WarningThreshold = 50                   -- how worn a part needs to be to show a warning color in toolbox if enabled
-
-Config.MinimalMetersForDamage = {              -- unused if Config.UseDistanceDamage is false
-    { min = 5000,  max = 10000, damage = 10 },
-    { min = 15000, max = 20000, damage = 20 },
-    { min = 25000, max = 30000, damage = 30 },
+-- How long each job takes (milliseconds). The server times them: finishing early does nothing.
+Config.Times = {
+    repairkit = 10000,
+    advancedrepairkit = 12000,
+    tirerepairkit = 8000,
+    cleaningkit = 8000,
+    part = 10000,        -- repairing a worn part from the toolbox
+    performance = 5000,  -- engine, brakes, armour, suspension, transmission, turbo
+    nitrous = 5000,
+    cosmetic = 1500,     -- unpacking a cosmetic kit (then the menu stays open for Config.CosmeticSession)
 }
+Config.PaintTime = 5             -- seconds per painted section
+Config.CosmeticSession = 300     -- seconds a used cosmetic kit lets you change that category on that vehicle
+Config.WorkDistance = 6.0        -- how close (m) you must stay to the vehicle you're working on
+Config.PaintDistance = 6.0       -- how close you and the vehicle must be to the paint booth
 
-Config.WearableParts = { -- unused if Config.UseWearableParts is false (feel free to add/remove parts)
+-- What a repair kit does (added to the current engine/body health, max 1000)
+Config.RepairKit = { engine = 250.0, body = 250.0 }
+
+Config.ColorFavorites = false    -- add your own colors to the favorites menu (see bottom of const.lua)
+
+Config.NitrousBoost = 1.8        -- how much boost nitrous gives (want this above 1.0)
+Config.NitrousPerSecond = 6.0    -- how much of the bottle (out of 100) a second of boost uses (the server keeps count)
+
+-- Wear: the server measures how far each vehicle is driven (from the vehicle's own position, not from what
+-- the client says) and wears it down.
+Config.UseDistance = true            -- track driving distance per plate
+Config.UseDistanceDamage = true      -- the engine loses health every `DistanceDamage.every` meters
+Config.DistanceDamage = { every = 5000, damage = 10 }
+Config.UseWearableParts = true       -- parts wear out as you drive
+Config.WearChance = 0.25             -- chance per 100 m driven that a random part wears
+Config.WearDamage = { 1, 2 }         -- how much a part wears each time (min, max)
+Config.DamageThreshold = 25          -- parts at or below this have an effect while driving
+Config.WarningThreshold = 50         -- parts at or below this show a warning colour in the toolbox
+Config.TrackInterval = 2000          -- ms between the server's distance samples
+Config.MaxSpeed = 120.0              -- m/s: anything faster between two samples is a teleport and isn't counted
+
+Config.WearableParts = { -- what each part needs to be repaired (taken from the mechanic's inventory by the server)
     radiator = { label = Lang:t('menu.radiator_repair'), maxValue = 100, repair = { steel = 2 } },
     axle = { label = Lang:t('menu.axle_repair'), maxValue = 100, repair = { aluminum = 2 } },
     brakes = { label = Lang:t('menu.brakes_repair'), maxValue = 100, repair = { copper = 2 } },
@@ -30,9 +52,29 @@ Config.WearableParts = { -- unused if Config.UseWearableParts is false (feel fre
     fuel = { label = Lang:t('menu.fuel_repair'), maxValue = 100, repair = { plastic = 2 } },
 }
 
+-- Customers pay by invoice (vanta-banking). Every finished job is priced from this list on the server and
+-- added to the mechanic's open work; "Bill customer" in the toolbox (or /mechbill [id]) sends one invoice
+-- for it to the person next to you. The money goes to the shop's job account.
+Config.Billing = {
+    Enabled = true,
+    Distance = 5.0,   -- how close the customer must be
+    Expire = 60,      -- minutes before unbilled work is forgotten
+    Prices = {
+        repairkit = 250,
+        advancedrepairkit = 600,
+        tirerepairkit = 150,
+        cleaningkit = 50,
+        part = 300,
+        performance = 1000,
+        nitrous = 1500,
+        cosmetic = 400,
+        paint = 500,
+    },
+}
+
 Config.Shops = {
     mechanic = { -- City location
-        managed = true,
+        managed = true, -- only employees of the job with this name; false = any on-duty mechanic
         shopLabel = 'LS Customs',
         showBlip = true,
         blipSprite = 72,
@@ -89,11 +131,8 @@ Config.Shops = {
         duty = vector3(-202.92, -1313.74, 31.70),
         stash = vector3(-199.58, -1314.65, 31.08),
         paint = vector3(-202.42, -1322.16, 31.29),
-        vehicles = {
-            withdraw = vector3(0, 0, 0),
-            spawn = vector4(-370.51, -107.88, 38.35, 72.56),
-            list = { 'flatbed', 'towtruck', 'minivan', 'blista' }
-        },
+        -- qb-mechanicjob had no garage here (its withdraw point was 0,0,0 and it spawned at LS Customs).
+        -- Add `vehicles = { withdraw = vector3(...), spawn = vector4(...), list = { ... } }` to give it one.
     },
     beeker = { -- Paleto Location
         managed = true,

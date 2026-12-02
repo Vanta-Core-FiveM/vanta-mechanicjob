@@ -1,26 +1,21 @@
 <!DOCTYPE html>
 <html lang="en">
-    <head>
-        <meta charset="UTF-8" />
-        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-        <meta http-equiv="X-UA-Compatible" content="ie=edge" />
-        <link rel="stylesheet" href="./style.css" />
-        <title>QB Tunerchip</title>
-    </head>
-    <body>
-        <div class="tablet">
-            <div class="screen">
-                <div class="navbar"></div>
-                <div id="content-area"></div>
-                <div class="button-group">
-                    <button class="action-button" id="save-button">Save</button>
-                    <div class="description-box">
-                        <p id="table-description"></p>
-                    </div>
-                    <button class="action-button" id="reset-button">Reset</button>
-                </div>
-            </div>
-        </div>
-        <script src="./script.js"></script>
-    </body>
+<head>
+<meta charset="utf-8">
+<title>vanta-mechanicjob</title>
+<link rel="stylesheet" href="vanta.css">
+<link rel="stylesheet" href="mechanic.css">
+</head>
+<body class="v-root">
+    <!-- List menu (toolbox, vehicles, upgrades, cosmetics, paints) -->
+    <div class="mech-menu is-hidden" id="menu"></div>
+
+    <!-- Form (paint, neons, xenons, tyre smoke) -->
+    <div class="mech-menu is-hidden" id="form"></div>
+
+    <!-- Tuner chip -->
+    <div class="mech-tuner is-hidden" id="tuner"></div>
+
+    <script src="app.js"></script>
+</body>
 </html>
