@@ -1,0 +1,34 @@
+/* Parts bench: centred, recipe list on the left, the picked recipe on the right. */
+#mod-crafting { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(0, 0, 0, 0.35); }
+.craft-card { width: min(720px, 94vw); padding: 18px; background: rgba(8, 9, 12, 0.94); animation: craft-in 0.2s var(--v-ease, ease) both; }
+.craft-skill { display: grid; grid-template-columns: auto 1fr; gap: 12px; align-items: center; margin-bottom: 10px; color: var(--v-text-2); font: 600 12px/1 var(--v-font); }
+.craft-bar { height: 6px; border-radius: 99px; background: rgba(255, 255, 255, 0.08); overflow: hidden; }
+.craft-bar i { display: block; height: 100%; background: var(--v-accent); }
+.craft-warn { margin: 0 0 10px; color: var(--v-danger); font: 600 12px/1.4 var(--v-font); }
+.craft-body { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.craft-list { display: grid; gap: 6px; align-content: start; max-height: 52vh; overflow: auto; padding: 2px; }
+.craft-row {
+    display: grid; gap: 4px; padding: 10px 12px; text-align: left; border: 0; border-radius: 10px; cursor: pointer;
+    color: var(--v-text); background: rgba(255, 255, 255, 0.05); box-shadow: 0 0 0 1px var(--v-border);
+}
+.craft-row strong { font: 600 14px/1.2 var(--v-font); }
+.craft-row em { font-style: normal; color: var(--v-text-3); }
+.craft-row small { font: 500 12px/1 var(--v-font); color: var(--v-text-3); }
+.craft-row:hover, .craft-row.is-on { background: var(--v-accent-soft); box-shadow: 0 0 0 1px var(--v-accent-line); }
+.craft-row.is-locked { opacity: 0.45; }
+.craft-detail { display: grid; gap: 8px; align-content: start; padding: 12px; border-radius: 12px; background: rgba(255, 255, 255, 0.03); box-shadow: 0 0 0 1px var(--v-border); }
+.craft-detail h4 { margin: 0; font: 700 16px/1.2 var(--v-font); }
+.craft-sub { margin: 0; color: var(--v-text-2); font: 600 12px/1.3 var(--v-font); }
+.craft-sub.is-bad { color: var(--v-danger); }
+.craft-label { margin: 6px 0 0; color: var(--v-text-3); font: 600 11px/1 var(--v-font); text-transform: uppercase; letter-spacing: 0.06em; }
+.craft-mats { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.craft-mats li { display: flex; justify-content: space-between; padding: 7px 10px; border-radius: 8px; background: rgba(255, 255, 255, 0.04); font: 500 13px/1 var(--v-font); }
+.craft-mats li b { font-family: var(--v-mono); }
+.craft-mats li.is-missing { color: var(--v-danger); }
+.craft-row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 4px; }
+.craft-amount { display: flex; gap: 8px; align-items: center; margin-top: 6px; font: 700 15px/1 var(--v-mono); }
+.craft-amount span { min-width: 22px; text-align: center; }
+.craft-time { margin: 6px 0 0; font: 700 15px/28px var(--v-mono); }
+.craft-detail .v-btn:disabled { opacity: 0.5; cursor: default; }
+@media (max-width: 560px) { .craft-body { grid-template-columns: 1fr; } }
+@keyframes craft-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
