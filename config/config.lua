@@ -5,7 +5,7 @@ Config.UseTarget = GetConvar('UseTarget', 'true') ~= 'false' and GetResourceStat
 
 Config.RequireJob = true          -- parts, upgrades, cosmetics, nitrous and the tuner need an on-duty mechanic
 Config.RepairKitsNeedJob = false  -- repairkit / advancedrepairkit / tirerepairkit / cleaningkit: anyone can use them
-Config.FuelResource = 'LegacyFuel' -- any resource with GetFuel() and SetFuel() exports (skipped if it isn't running)
+Config.FuelResource = 'vanta-fuel' -- any resource with GetFuel() and SetFuel() exports (skipped if it isn't running)
 
 -- How long each job takes (milliseconds). The server times them: finishing early does nothing.
 Config.Times = {
