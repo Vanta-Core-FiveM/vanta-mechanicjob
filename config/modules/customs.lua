@@ -114,6 +114,7 @@ Lang:extend({
         new_order = 'New customs order at %{shop}: %{plate} ($%{amount})',
         order_title = 'Customs order %{plate}',
         order_none = 'This vehicle has no customs order',
+        target_order = 'Install customs order',
         install = 'Install',
         installing = 'Installing customs',
         installed_done = 'Customs installed on %{plate}',

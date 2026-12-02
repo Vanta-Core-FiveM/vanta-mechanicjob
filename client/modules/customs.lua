@@ -394,12 +394,36 @@ local function spot(center, size, text, action)
     end)
 end
 
+-- Target (default): an on-duty mechanic on foot installs a paid order on the car at the menu spot.
+local targetZones = {}
+CreateThread(function()
+    if not Config.UseTarget then return end
+    while GetResourceState('vanta-target') ~= 'started' do Wait(100) end
+    for name, s in pairs(C.Shops) do
+        if Config.Shops[name] then
+            local zone = 'mech_customs_' .. name
+            exports['vanta-target']:AddBoxZone(zone, vector3(s.menu.x, s.menu.y, s.menu.z), C.MenuRadius * 2, C.MenuRadius * 2,
+                { name = zone, heading = s.menu.w or 0.0, minZ = s.menu.z - 2, maxZ = s.menu.z + 3 }, {
+                    options = { {
+                        icon = 'fas fa-paint-roller', label = Lang:t('customs.target_order'),
+                        canInteract = function() return IsMechanic() and OnDuty and not IsPedInAnyVehicle(PlayerPedId(), false) end,
+                        action = function() CreateThread(openOrder) end,
+                    } },
+                    distance = 3.0,
+                })
+            targetZones[#targetZones + 1] = zone
+        end
+    end
+end)
+
 CreateThread(function()
     for name, s in pairs(C.Shops) do
         if Config.Shops[name] then
+            -- [E] from the driver's seat opens the menu; on foot it's the mechanic's install (the fallback
+            -- when target is off: with target, mechanics use the target option below)
             spot(s.menu, C.MenuRadius * 1.5, Lang:t('customs.open'), function()
                 local vehicle = driven()
-                if vehicle then openCustoms(vehicle) else openOrder() end
+                if vehicle then openCustoms(vehicle) elseif not Config.UseTarget then openOrder() end
             end)
             spot(s.dyno, C.Dyno.Radius * 1.5, Lang:t('customs.dyno_prompt'), dynoRun)
         end
@@ -526,4 +550,7 @@ end)
 AddEventHandler('onResourceStop', function(resource)
     if resource ~= GetCurrentResourceName() then return end
     if session then revert() FreezeEntityPosition(session.vehicle, false) end
+    if Config.UseTarget and GetResourceState('vanta-target') == 'started' then
+        for _, zone in ipairs(targetZones) do exports['vanta-target']:RemoveZone(zone) end
+    end
 end)
