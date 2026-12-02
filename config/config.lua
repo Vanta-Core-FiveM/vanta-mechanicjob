@@ -72,6 +72,17 @@ Config.Billing = {
     },
 }
 
+-- Mechanic skill: XP per character (saved in the 'mechskill' metadata). Level N needs Levels[N] XP.
+-- Features ask for a minimum level (e.g. tiered parts) and give XP for finished work.
+Config.Skill = {
+    Levels = { 0, 250, 750, 1750, 3500 }, -- level 1 to 5
+    MaxPerAction = 500,                   -- the most XP one call to Mech.Skill.AddXP can give
+}
+
+-- Feature modules (config/modules/*.lua, client/modules/*.lua, server/modules/*.lua). A module with a
+-- page adds its name here from its config file; the page then loads html/modules/<name>.js (and .css).
+Config.UiModules = {}
+
 Config.Shops = {
     mechanic = { -- City location
         managed = true, -- only employees of the job with this name; false = any on-duty mechanic

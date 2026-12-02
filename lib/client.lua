@@ -159,3 +159,45 @@ end
 RegisterNUICallback('vantaAccent', function(_, cb)
     cb({ accent = exports['vanta-core']:GetUIAccent() })
 end)
+
+-- ── Feature module pages (html/modules/<name>.js, listed in Config.UiModules) ──
+
+--- Sends something to a module's page script: kind 'open' / 'close' call its open(data) / close(),
+--- anything else goes to its onMessage({ kind, data }).
+function Util.ModuleUi(name, kind, data)
+    SendNUIMessage({ action = 'module', module = name, kind = kind, data = data })
+end
+
+local moduleClose = {}
+
+--- Opens a module's page with the mouse; onClose runs when the player closes it (X or Escape).
+function Util.OpenModule(name, data, onClose)
+    moduleClose[name] = onClose
+    SetNuiFocus(true, true)
+    Util.ModuleUi(name, 'open', data)
+end
+
+function Util.CloseModule(name)
+    moduleClose[name] = nil
+    SetNuiFocus(false, false)
+    Util.ModuleUi(name, 'close')
+end
+
+RegisterNUICallback('moduleClose', function(data, cb)
+    local name = type(data) == 'table' and type(data.name) == 'string' and data.name or nil
+    local fn = name and moduleClose[name]
+    if name then Util.CloseModule(name) end
+    cb('ok')
+    if fn then CreateThread(fn) end
+end)
+
+-- The page asks which module scripts to load once it has loaded; we also tell it shortly after start in
+-- case it asked before this callback existed (loading the same module twice does nothing).
+RegisterNUICallback('init', function(_, cb)
+    cb({ accent = exports['vanta-core']:GetUIAccent(), modules = Config.UiModules })
+end)
+
+CreateThread(function()
+    Wait(2000)
+    SendNUIMessage({ action = 'modules', data = Config.UiModules })
+end)

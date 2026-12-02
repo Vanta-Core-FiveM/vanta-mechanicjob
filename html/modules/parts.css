@@ -1,0 +1,22 @@
+/* Tiered parts install page (right side, like the menus). */
+#mod-parts { position: fixed; right: 4vw; top: 50%; transform: translateY(-50%); animation: mech-in 0.25s var(--v-ease, ease) both; }
+.parts-card { width: 360px; }
+.parts-plate { margin: -4px 0 10px; color: var(--v-text-3); font: 600 12px/1 var(--v-mono); letter-spacing: 0.08em; }
+.parts-tiers { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.parts-tier {
+    display: grid; gap: 4px; justify-items: center; padding: 10px 4px; border-radius: 10px;
+    background: rgba(255, 255, 255, 0.05); box-shadow: 0 0 0 1px var(--v-border); color: var(--v-text-2);
+}
+.parts-tier strong { font: 800 20px/1 var(--v-font); color: var(--v-text); }
+.parts-tier small { font: 600 11px/1 var(--v-font); color: var(--v-text-3); }
+.parts-tier.is-installed { box-shadow: 0 0 0 1px var(--v-text-3); }
+.parts-tier.is-target { background: var(--v-accent-soft); box-shadow: 0 0 0 1px var(--v-accent-line); }
+.parts-tier.is-locked { opacity: 0.45; }
+.parts-skill { margin-top: 14px; }
+.parts-skill__row { display: flex; justify-content: space-between; color: var(--v-text-2); font: 600 12px/1 var(--v-font); }
+.parts-bar { height: 6px; margin-top: 8px; border-radius: 99px; background: rgba(255, 255, 255, 0.08); overflow: hidden; }
+.parts-bar i { display: block; height: 100%; background: var(--v-accent); }
+.parts-need { margin: 10px 0 0; color: var(--v-text-3); font: 500 12px/1.4 var(--v-font); }
+.parts-need.is-bad { color: var(--v-danger); }
+.parts-foot { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; }
+.parts-foot .v-btn:disabled { opacity: 0.5; cursor: default; }

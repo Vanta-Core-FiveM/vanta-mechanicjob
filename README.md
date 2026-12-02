@@ -13,6 +13,10 @@ The mechanic job for [Vanta Core](https://github.com/Vanta-Core-FiveM/vanta-core
   a part with the materials in `Config.WearableParts` (steel, aluminium, copper, plastic).
 - **Performance parts:** `veh_engine`, `veh_brakes`, `veh_transmission`, `veh_suspension`, `veh_armor`
   (pick the level) and `veh_turbo`.
+- **Tiered parts:** `veh_<engine|brakes|transmission|suspension|turbo>_<c|b|a|s>`. Each tier needs a
+  mechanic skill level (C 1, B 2, A 3, S 4), installs the matching mod level and is saved per plate. An
+  install page shows the car's tiers and your skill.
+- **Mechanic skill:** XP per character for finished work (`/mechskill` shows it, `/setmechxp` for admins).
 - **Cosmetic kits:** `veh_interior`, `veh_exterior`, `veh_wheels` (rims and tyre smoke), `veh_neons`,
   `veh_xenons`, `veh_tint`, `veh_plates`. A kit opens its menu for that vehicle for 5 minutes.
 - **Paint booth:** preset paints (primary, secondary, pearlescent, wheels) or a custom colour with a
@@ -32,9 +36,12 @@ The mechanic job for [Vanta Core](https://github.com/Vanta-Core-FiveM/vanta-core
 - [vanta-vehiclekeys](https://github.com/Vanta-Core-FiveM/vanta-vehiclekeys), for shop vehicle keys
 - Optional: [vanta-target](https://github.com/Vanta-Core-FiveM/vanta-target), a fuel resource (`Config.FuelResource`)
 
-The items and the shop jobs (`mechanic`, `mechanic2`, `mechanic3`, `bennys`, `beeker`) are already in
-vanta-core's shared items and jobs. Wear is saved in the `status` and `drivingdistance` columns of
-`player_vehicles` (the standard QBCore table).
+The shop jobs (`mechanic`, `mechanic2`, `mechanic3`, `bennys`, `beeker`) and the original items are already
+in vanta-core. The newer items (tiered parts, service parts, tools, materials) are in `items/items.lua`
+(vanta-core's format) with their icons in `items/images`: add them to `vanta-core/shared/items.lua` and
+`vanta-inventory/html/images`. Wear is saved in the `status` and `drivingdistance` columns of
+`player_vehicles` (the standard QBCore table); tiers and other per-plate state in `vanta_mech_vehicles`,
+which is created on start (`schema.sql`).
 
 ## Installation
 
@@ -53,7 +60,12 @@ categories, colours) are in `config/const.lua`.
 exports['vanta-mechanicjob']:GetVehicleStatus(plate)   -- { radiator = 0-100, axle = ..., ... }
 exports['vanta-mechanicjob']:GetDrivingDistance(plate) -- meters
 exports['vanta-mechanicjob']:IsTuned(plate)            -- has a tuner chip been used on it
+exports['vanta-mechanicjob']:GetSkill(src)             -- { xp, level, max, next }
+exports['vanta-mechanicjob']:GetVehicleData(plate)     -- per-plate state, e.g. { parts = { engine = 'A' } }
 ```
+
+Features are modules (`config/`, `client/`, `server/`, `html/modules/`); [API.md](API.md) explains the
+layout and the shared server API (skill, per-plate store, jobs) for writing one.
 
 Police (or anyone) can check the vehicle next to them for a tuner chip with the client event
 `vanta-mechanicjob:client:checkTune` (the old `qb-mechanicjob:client:checkTune` works too). HUDs get the
@@ -72,6 +84,8 @@ The server decides every change to a vehicle. A client only asks:
   the server checked; clients never send vehicle properties to save.
 - **Wear is measured by the server** from the vehicle's own position (teleports and passengers don't count);
   the server rolls part wear and saves it. Clients don't report distance or wear.
+- **Tiered parts:** the server checks the tier, the item and the mechanic's skill; the client can only
+  report fewer mod levels than the tier's (never more). XP is given by the server for the finished install.
 - **Nitrous:** the bottle is filled only by an install, and the server counts the boost time to empty it.
 - **Paint booth:** an on-duty mechanic of that shop, with the vehicle in the booth; one paint job per car.
 - **Stash and garage:** an on-duty employee of that shop, at the spot. Vehicles are spawned by the server with
@@ -112,10 +126,13 @@ The server decides every change to a vehicle. A client only asks:
 ## Testing
 
 ```sh
-lua tools/test_server.lua
+sh tools/run_tests.sh   # LUA=/path/to/lua if it isn't on PATH
 ```
 
-Runs the server code against fake natives (233 checks: the removed qb events, job/duty/distance/item checks,
+Runs every `tools/test_*.lua`, compiles every Lua file and `node --check`s every page script.
+`test_api.lua` (47 checks) covers the skill and per-plate store, `test_parts.lua` (59) tiered parts,
+`test_items.lua` (419) the item catalogue and its icons, and `test_server.lua` runs the core server code
+against fake natives (233 checks: the removed qb events, job/duty/distance/item checks,
 timing, walking off or swapping vehicles mid-job, kits, part repair and wear, server-measured distance and
 teleports, cosmetic kits and their validation, the paint booth, nitrous accounting, the tuner, usable items,
 the stash, shop vehicles, billing, /fix, exports and every text key).
@@ -123,6 +140,8 @@ the stash, shop vehicles, billing, /fix, exports and every text key).
 ## Credits
 
 Based on qb-mechanicjob by Kakarot and the QBCore Framework team; their history is kept in this repository's git log.
+Item icons in `items/images` are from the [RAINMAD image gallery](https://items.rainmad.com) (its site
+states no licence; credit to RAINMAD).
 
 ## License
 

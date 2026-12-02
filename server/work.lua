@@ -52,6 +52,8 @@ local function takeItems(src, list, reason)
     return true
 end
 
+Mech.HasItems, Mech.TakeItems = hasItems, takeItems -- for the feature modules
+
 -- ── Cosmetic changes: each one is checked against the config lists ─────────
 
 local COSMETIC = {}
@@ -242,6 +244,12 @@ ACT.performance = {
     finish = function(src, veh, plate, job)
         Mech.Apply(src, veh, { props = job.patch, toggles = job.toggles })
         Mech.SaveProps(plate, job.patch)
+        -- a level kit replaces whatever tiered part was in that slot
+        local tiers = Mech.Vehicle.Get(plate).parts
+        if tiers and tiers[job.mod] then
+            tiers[job.mod] = nil
+            Mech.Vehicle.Save(plate, { parts = tiers })
+        end
         Mech.Notify(src, 'success.installed', 'success', { part = Lang:t('work.' .. job.mod) })
     end,
 }
@@ -319,8 +327,8 @@ function Mech.Start(src, kind, netId, data)
     if not Mech.RateLimit(src, 'start', 1000) then return nil end
     local veh, plate = Mech.Vehicle(src, netId, Config.WorkDistance)
     if not veh or not plate then return Mech.Notify(src, 'error.no_vehicle', 'error') end
-    local job, err = action.check(src, veh, plate, type(data) == 'table' and data or {})
-    if not job then return Mech.Notify(src, err or 'error.cant_do', 'error') end
+    local job, err, subs = action.check(src, veh, plate, type(data) == 'table' and data or {})
+    if not job then return Mech.Notify(src, err or 'error.cant_do', 'error', subs) end
     if job.items and not hasItems(src, job.items) then return Mech.Notify(src, 'error.no_materials', 'error') end
     pending[src] = { kind = kind, netId = tonumber(netId), plate = plate, startedAt = Mech.Now(), duration = job.duration, job = job }
     if action.start then action.start(src, veh, job) end
@@ -349,8 +357,9 @@ function Mech.Finish(src, kind)
         Mech.Notify(src, 'error.no_materials', 'error')
         return false
     end
-    action.finish(src, veh, plate, p.job)
-    Mech.AddWork(src, kind)
+    -- finish may return a more specific billing kind (a key of Config.Billing.Prices)
+    local billAs = action.finish(src, veh, plate, p.job)
+    Mech.AddWork(src, type(billAs) == 'string' and billAs or kind)
     return true
 end
 

@@ -150,7 +150,7 @@ function Core.Commands.Add(name, _, _, _, fn, perm) commands[name] = { fn = fn, 
 exports = setmetatable({}, {
     __call = function(_, name, fn) _G['export_' .. name] = fn end,
     __index = function(_, name)
-        if name == 'vanta-core' then return { GetCoreObject = function() return Core end } end
+        if name == 'vanta-core' then return { GetCoreObject = function() return Core end, ExecuteSqlFile = function() return true end } end
         if name == 'vanta-inventory' then return inventory end
         if name == 'vanta-banking' then return banking end
         if name == 'vanta-vehiclekeys' then return vehiclekeys end
@@ -189,6 +189,7 @@ loadFile('locales/en.lua')
 loadFile('config/config.lua')
 loadFile('config/const.lua')
 loadFile('server/main.lua')
+loadFile('server/api.lua')
 loadFile('server/status.lua')
 loadFile('server/work.lua')
 

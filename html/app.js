@@ -1,4 +1,5 @@
-// vanta-mechanicjob page: list menus, forms and the tuner chip.
+// vanta-mechanicjob page: list menus, forms, the tuner chip, and the loader for feature module pages
+// (html/modules/<name>.js, which register themselves with window.Mech.register; see API.md).
 (() => {
     const $ = (s) => document.querySelector(s);
     const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -200,15 +201,97 @@
         $('#tunerDesc') && ($('#tunerDesc').textContent = f ? f.dataset.desc : '');
     });
 
+    // ── feature modules ──
+    // The client tells us which modules exist (Config.UiModules); each one's script is loaded once and
+    // calls Mech.register(name, { open(data, el), close(el), onMessage(msg, el), preview() }).
+    const NAME = /^[a-z0-9_-]{1,32}$/;
+    const mods = {};            // name -> { api, el }
+    const queued = {};          // name -> messages that arrived before its script registered
+    const requested = new Set();
+    const openMods = new Set();
+    const previewMod = IN_GAME ? null : new URLSearchParams(location.search).get('mod');
+
+    function mount(name) {
+        let el = document.getElementById(`mod-${name}`);
+        if (!el) {
+            el = document.createElement('div');
+            el.id = `mod-${name}`;
+            el.className = 'mech-mod is-hidden';
+            document.body.appendChild(el);
+        }
+        return el;
+    }
+
+    function deliver(name, msg) {
+        const m = mods[name];
+        if (!m) { (queued[name] = queued[name] || []).push(msg); return; }
+        const { api, el } = m;
+        try {
+            if (msg.kind === 'open') {
+                el.classList.remove('is-hidden');
+                openMods.add(name);
+                if (api.open) api.open(msg.data || {}, el);
+            } else if (msg.kind === 'close') {
+                el.classList.add('is-hidden');
+                openMods.delete(name);
+                if (api.close) api.close(el);
+            } else if (api.onMessage) {
+                api.onMessage({ kind: msg.kind, data: msg.data || {} }, el);
+            }
+        } catch (err) {
+            console.error(`[mech:${name}]`, err);
+        }
+    }
+
+    function loadModules(list) {
+        (Array.isArray(list) ? list : []).forEach((name) => {
+            if (typeof name !== 'string' || !NAME.test(name) || requested.has(name)) return;
+            requested.add(name);
+            const s = document.createElement('script');
+            s.src = `modules/${name}.js`;
+            s.onerror = () => console.error(`[mech] modules/${name}.js could not be loaded`);
+            document.body.appendChild(s);
+        });
+    }
+
+    window.Mech = {
+        IN_GAME, $, esc, post, head,
+        /** A module's script registers itself (once). */
+        register(name, api) {
+            if (typeof name !== 'string' || !NAME.test(name) || mods[name]) return;
+            mods[name] = { api: api || {}, el: mount(name) };
+            (queued[name] || []).forEach((msg) => deliver(name, msg));
+            delete queued[name];
+            if (name === previewMod && api && typeof api.preview === 'function') deliver(name, { kind: 'open', data: api.preview() });
+        },
+        /** Adds html/modules/<name>.css (once). */
+        css(name) {
+            if (!NAME.test(name) || document.getElementById(`mod-css-${name}`)) return;
+            const l = document.createElement('link');
+            l.id = `mod-css-${name}`;
+            l.rel = 'stylesheet';
+            l.href = `modules/${name}.css`;
+            document.head.appendChild(l);
+        },
+        /** Asks the client to close the module (it drops the mouse and sends 'close' back). */
+        close(name) {
+            if (IN_GAME) post('moduleClose', { name });
+            else deliver(name, { kind: 'close' });
+        },
+        isOpen: (name) => openMods.has(name),
+    };
+
     window.addEventListener('keydown', (e) => {
         if (e.key !== 'Escape') return;
+        if (openMods.size) return openMods.forEach((name) => window.Mech.close(name));
         if (!$('#tuner').classList.contains('is-hidden')) return post('closeTuner');
         if (!$('#menu').classList.contains('is-hidden') || !$('#form').classList.contains('is-hidden')) post('menuClose');
     });
 
-    const handlers = { menu, form, tuner };
+    const handlers = { menu, form, tuner, modules: loadModules };
     window.addEventListener('message', (e) => {
         const d = e.data || {};
+        if (d.action === 'module') return typeof d.module === 'string' && deliver(d.module, d);
         if (handlers[d.action]) handlers[d.action](d.data || {});
     });
 
@@ -232,15 +315,20 @@
         if (q === 'tuner') tuner({ show: true, stats: { fMass: 1400, fInitialDragCoeff: 7.8, nInitialDriveGears: 6, fInitialDriveForce: 0.32, fDriveInertia: 1, fDriveBiasFront: 0, fInitialDriveMaxFlatVel: 160 } });
     }
 
-    // Accent colour from vanta-core
+    // Outside the game: ?mod=<name> loads that module and shows its preview() sample
+    if (previewMod) loadModules([previewMod]);
+
+    // Accent colour from vanta-core and the module list (retried: the client may not be ready yet)
     if (IN_GAME) {
-        fetch(`https://${GetParentResourceName()}/vantaAccent`, { method: 'POST', body: '{}' })
+        const init = (tries) => fetch(`https://${GetParentResourceName()}/init`, { method: 'POST', body: '{}' })
             .then((r) => r.json())
             .then((d) => {
                 if (d && typeof d.accent === 'string' && /^#[0-9a-f]{3,8}$/i.test(d.accent)) {
                     document.documentElement.style.setProperty('--v-accent', d.accent);
                 }
+                loadModules(d && d.modules);
             })
-            .catch(() => {});
+            .catch(() => { if (tries > 0) setTimeout(() => init(tries - 1), 1000); });
+        init(5);
     }
 })();

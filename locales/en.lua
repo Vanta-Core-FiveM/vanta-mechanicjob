@@ -31,6 +31,12 @@ local Translations = {
         no_billing = 'Billing isn\'t available right now',
         slow_down = 'Slow down',
     },
+    skill = {
+        level_up = 'Mechanic skill: level %{level}!',
+        status = 'Mechanic skill: level %{level} (%{xp} XP)',
+        set = 'Mechanic skill set: level %{level}',
+        too_low = 'You need mechanic skill level %{level} for that',
+    },
     target = {
         duty = 'Toggle Duty',
         stash = 'Stash',
@@ -138,6 +144,8 @@ local Translations = {
         fix = 'Repair your vehicle (Admin Only)',
         mechbill = 'Invoice a customer for your unbilled work (mechanics)',
         player_id = 'Player ID',
+        mechskill = 'Show your mechanic skill level',
+        setmechxp = 'Set a player\'s mechanic XP (Admin Only)',
     },
 }
 

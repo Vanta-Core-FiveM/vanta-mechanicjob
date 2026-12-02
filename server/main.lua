@@ -86,7 +86,9 @@ function Mech.Ignored(veh)
 end
 
 --- The vehicle for a network id, with its plate, if it exists and is within maxDist of src.
-function Mech.Vehicle(src, netId, maxDist)
+--- Also callable as Mech.Vehicle(src, netId, maxDist); Mech.Vehicle.Get / Save are the per-plate
+--- store in server/api.lua.
+function Mech.FindVehicle(src, netId, maxDist)
     netId = tonumber(netId)
     if not netId then return nil end
     local veh = NetworkGetEntityFromNetworkId(netId)
@@ -94,6 +96,8 @@ function Mech.Vehicle(src, netId, maxDist)
     if maxDist and Mech.Dist(Mech.Coords(src), GetEntityCoords(veh)) > maxDist then return nil end
     return veh, Mech.Plate(GetVehicleNumberPlateText(veh))
 end
+
+Mech.Vehicle = setmetatable({}, { __call = function(_, src, netId, maxDist) return Mech.FindVehicle(src, netId, maxDist) end })
 
 --- Sends a change to the client that owns the vehicle (only the owner's changes stick and sync).
 function Mech.Apply(src, veh, payload)
