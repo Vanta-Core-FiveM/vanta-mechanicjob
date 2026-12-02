@@ -175,3 +175,50 @@ Security: no client event touches wear or breakdowns; the scanner, jobs and item
 configured), the items, the skill, the distance to the car and the timing on the server.
 `tools/test_service.lua` (124 checks) covers wear, breakdowns, servicing, jump-starts, the scanner,
 statebags (including a client clearing them), usable items, /fix and persistence.
+
+## Crafting, lifts, jacks and tools
+
+Files: `config/modules/crafting.lua`, `server/modules/crafting.lua`, `client/modules/crafting.lua`,
+`html/modules/crafting.js` / `.css`, `tools/test_crafting.lua`.
+
+- **Parts bench** at each shop (`Config.ShopEquipment.<shop>.bench`). The page lists the recipes by tab
+  (tiered parts, service parts, tools, materials) with what each needs, how long it takes at your level and
+  how many to make (up to `Config.Crafting.MaxAmount`). The recipes are only on the server (top of
+  `server/modules/crafting.lua`): the tiered parts are each part's materials times the tier's multiplier plus
+  the tier's extras (circuit boards, carbon). Each tier unlocks at the same skill level as installing it
+  (C 1, B 2, A 3, S 4), and every level above the recipe's crafts 15% faster (down to 40% of the time).
+- **Crafting is timed by the server.** Start checks the shop (on-duty mechanic of that shop), that you're at
+  the bench, the skill level, the `mech_toolkit` (not used up; the toolkit itself can be made without one)
+  and the materials for the whole batch. Finish checks the time has passed, you're still at the bench, then
+  takes the materials, gives the result (the materials come back if there's no room) and the XP.
+- **Lifts** (`Config.ShopEquipment.<shop>.lifts`): a shop's mechanic at the controls raises or lowers it. The
+  server finds the car on it (nobody in the driver's seat, not on a jack), freezes it and moves it up or down
+  itself; the lift's state is in `GlobalState['mechLift:<shop>:<n>']` so every client sees the same thing
+  (and draws `Config.Lift.Model` as the platform if you set one).
+- **Car jack** (`car_jack`, usable by anyone): a timed `jack` job puts the jack under the closest wheel. The
+  jack leaves your pockets while it's under the car and comes back to whoever lowers it (you, or an on-duty
+  mechanic; also if the car is deleted). The jacked wheel is the vehicle's `mechJack` state bag: every client
+  draws the jack, the car's owner tilts it. Lower it with the jack item, the target option on the car, or [E].
+- **Engine hoist** at each shop (`Config.ShopEquipment.<shop>.hoist`, drawn as `prop_engine_hoist`): one
+  job at a time per hoist.
+- **Work that needs equipment** (`Config.WorkNeeds`): by default engine tiers need the hoist, transmission
+  tiers and axle repairs the lift, brakes and suspension tiers a lift or a jack, and the tyre repair kit a
+  lift or that wheel jacked. The check runs on the server when the job starts and again when it finishes
+  (lower the lift mid-job and nothing is installed). Other modules' kinds can be added there.
+- **Tool animations:** the overhead wrench under a lift, an impact gun on a jacked wheel, the hoist, the jack
+  and welding at the bench, picked through `WorkAnimHooks` in `Work()`.
+
+Shared change: `client/main.lua` gets `WorkAnimHooks = {}` and two lines in `Work()` so a module can swap in
+a tool animation (`hook(kind, vehicle, data, opts)` returns an `Anims` key or nil). The equipment checks wrap
+`Mech.Start` / `Mech.Finish` / `Mech.Cancel` from the module without editing `server/work.lua`; other
+modules can ask `Mech.Equipment.OnLift(veh)`, `.Jacked(veh)`, `.Hoist(src, veh)`.
+
+The bench, lift and hoist coordinates are starting points near each shop: check them on your map (an MLO may
+already have a bench or a lift there; set `BenchModel = false`). Props used: `prop_tool_bench02`,
+`prop_engine_hoist`, `prop_carjack`, `prop_tool_wrench`, `prop_tool_drill`, `prop_weld_torch` (a missing
+model is skipped). No new items: it uses the tiered and service parts, the materials, `car_jack` and
+`mech_toolkit` from `items/items.lua`.
+
+`test_crafting.lua` (290 checks) covers the bench (who, where, skill, toolkit, materials, amounts, timing,
+walking off, no room), the lifts (who, where, occupied, moving, synced state, lowering mid-job), the jack
+(item, wheel, moving cars, taking and returning it, the right wheel) and the hoist (where, busy, other shops).

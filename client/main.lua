@@ -81,12 +81,17 @@ Anims = {
     laptop = {},
 }
 
+-- Feature modules can swap in a tool animation: hook(kind, vehicle, data, opts) returns an Anims key or nil.
+WorkAnimHooks = {}
+
 --- Asks the server to start a job on `vehicle`, plays the progress bar for as long as the server says,
 --- then asks it to finish. opts: label, anim (a key of Anims), hood (open the hood meanwhile).
 function Work(kind, vehicle, data, opts, onDone)
     local duration = Core.Functions.TriggerCallback('vanta-mechanicjob:server:Start', kind, NetworkGetNetworkIdFromEntity(vehicle), data or {})
     if not duration then return end
-    local anim = Anims[opts.anim or 'hood'] or {}
+    local animName = opts.anim or 'hood'
+    for _, hook in ipairs(WorkAnimHooks) do animName = hook(kind, vehicle, data or {}, opts) or animName end
+    local anim = Anims[animName] or {}
     if opts.hood then ToggleHood(vehicle) end
     Util.Progress({
         name = 'vanta_mechanic_' .. kind,
