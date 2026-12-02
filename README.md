@@ -222,3 +222,60 @@ model is skipped). No new items: it uses the tiered and service parts, the mater
 `test_crafting.lua` (290 checks) covers the bench (who, where, skill, toolkit, materials, amounts, timing,
 walking off, no room), the lifts (who, where, occupied, moving, synced state, lowering mid-job), the jack
 (item, wheel, moving cars, taking and returning it, the right wheel) and the hoist (where, busy, other shops).
+## Workshop, roadside calls and towing
+
+Files: `config/modules/workshop.lua`, `server/modules/workshop.lua`, `client/modules/workshop.lua`,
+`html/modules/workshop.js` / `.css`, `tools/test_workshop.lua`. Items: `mech_tablet`, `mech_toolkit`, `tow_rope`.
+
+- **Calling a mechanic:** `/callmechanic [message]`, the client event `vanta-mechanicjob:client:CallMechanic`
+  (asks for a message if none is given) or the server export `exports['vanta-mechanicjob']:CallMechanic(src, message)`
+  (returns `ok, errorKey`). The server takes the caller's position itself, keeps one call per player, rate
+  limits calls (`Calls.Cooldown`), caps the message and tells the on-duty mechanics. Unanswered calls expire.
+- **Mechanic tablet** (`mech_tablet`, `/mechtablet` or the event `vanta-mechanicjob:client:OpenTablet`, on-duty
+  mechanics only):
+  - **Calls:** accept one (up to `Calls.AcceptedMax`) to get a blip with a GPS route to it; route again or close it.
+  - **Work orders:** quote a customer standing close by (the server lists who is close) with lines from
+    `Config.Workshop.Services` (and the billing jobs); the server prices it. The customer gets a quote card to
+    accept or decline. The mechanic starts the job and, after `Orders.MinJobSeconds`, invoices it: a
+    vanta-banking invoice from the shop's job account to the customer.
+  - **Commission:** a share by job grade (`Commission.ByGrade`, default `Percent`) of each invoiced order, paid
+    from the shop's account to the mechanic's bank **when the customer pays**. vanta-banking has no "invoice
+    paid" event, so the server reads the invoice's status in `vbank_invoices` every `Commission.CheckSeconds`
+    (and at once if vanta-banking fires the server event `vanta-banking:server:InvoicePaid`). Unpaid commission
+    (mechanic offline, account empty) is retried. `Commission.On = 'invoice'` pays when the invoice is sent.
+  - **Parts** (bosses and grade `Supplier.MinGrade`+, shop jobs only): order from `Supplier.Items` at the
+    server's prices, paid from the shop's job account (vanta-banking `RemoveMoney`, never overdrawn) and put in
+    the shop stash (`<shop>_stash`) after `Supplier.Delay` seconds; whatever doesn't fit is refunded. Orders are
+    capped in size, rate limited and limited to `Supplier.MaxPending` deliveries per shop. Deliveries on the way
+    are lost on a restart (the money was already taken: keep the delay short).
+- **Roadside repair** (`/roadside`, or the event `vanta-mechanicjob:client:Roadside`): a timed job on a car
+  within `Roadside.Radius` of a call you accepted, with a `mech_toolkit` (not used up). Raises engine and body
+  health to `Roadside.Engine` / `Body`, gives XP and adds `roadside` to your open work.
+- **Flatbed:** the target option on the flatbed, `/tow` or the event `vanta-mechanicjob:client:Tow` loads the
+  closest car (or unloads the flatbed). Timed by the server, which checks: an on-duty mechanic, the flatbed is
+  a shop vehicle from a shop garage, the car is close to it, nobody is in the car, the flatbed is empty and the
+  car is broken (engine or body health), at a call you accepted, or on-duty police are close by (impounds).
+  The attach is done by the car's owner client. Bills `tow`.
+- **Tow rope** (`tow_rope`, anyone by default): use it in the driver's seat; the closest car behind you is tied
+  on if it is broken or you have its keys, nobody is in it and it is close enough. Use it again to untie. The
+  car follows through a physical attachment; players close by draw the rope.
+
+Security: everything above is decided on the server. Calls take the position from the server; quotes and
+parts orders are priced from the config (amounts and prices sent by the page are ignored); only the quoted
+customer can accept; only the order's mechanic (same shop, on duty) can start, cancel or invoice it; invoices
+need the job to have run; commission is paid once and only for paid invoices; parts need the grade and the
+shop's money. `tools/test_workshop.lua` covers each of these and fails if any of the checks is removed.
+
+### Hooks in other resources
+
+- **vanta-radialmenu** (`config.lua`): add to the `citizen` items
+  `{ id = 'callmechanic', title = 'Call Mechanic', icon = 'wrench', type = 'client', event = 'vanta-mechanicjob:client:CallMechanic' }`
+  and to `Config.JobInteractions['mechanic']`
+  `{ id = 'mechtablet', title = 'Mechanic Tablet', icon = 'tablet', type = 'client', event = 'vanta-mechanicjob:client:OpenTablet' }`,
+  `{ id = 'mechtow', title = 'Flatbed', icon = 'truck-pickup', type = 'client', event = 'vanta-mechanicjob:client:Tow' }`,
+  `{ id = 'roadside', title = 'Roadside Repair', icon = 'screwdriver-wrench', type = 'client', event = 'vanta-mechanicjob:client:Roadside' }`.
+- **vanta-phone:** a server callback the phone page calls, e.g. in `server/calls.lua`:
+  `Phone.Callback('callService', function(src, _, data) if data.service == 'mechanic' and GetResourceState('vanta-mechanicjob') == 'started' then return exports['vanta-mechanicjob']:CallMechanic(src, data.message) end return false end)`,
+  plus a "Mechanic" entry in the phone's dialer/services list that calls it with a message.
+- **vanta-banking (optional):** in `Ops.PayInvoice` after the invoice is marked paid,
+  `TriggerEvent('vanta-banking:server:InvoicePaid', inv.id)` pays commission at once instead of within a minute.

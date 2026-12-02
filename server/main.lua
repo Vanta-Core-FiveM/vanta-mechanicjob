@@ -135,6 +135,9 @@ end)
 
 local shopVehicles = {} -- [entity] = shopName: only these can be put back in a shop garage
 
+--- The shop a vehicle was taken out of by this resource (nil for any other vehicle).
+function Mech.ShopVehicle(veh) return shopVehicles[veh] end
+
 Core.Functions.CreateCallback('vanta-mechanicjob:server:TakeVehicle', function(source, cb, shopName, model)
     local shop = Config.Shops[shopName]
     local garage = shop and shop.vehicles
