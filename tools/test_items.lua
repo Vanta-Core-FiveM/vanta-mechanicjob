@@ -1,5 +1,5 @@
 -- Checks items/items.lua: vanta-core's item format, an icon in items/images for every item (and no
--- unused icons), every tiered part present, and no clash with vanta-core's own items.
+-- unused icons), every tiered part present, and that vanta-core has each item exactly once.
 -- Usage (from the repo root): lua tools/test_items.lua
 local H = dofile('tools/harness.lua')
 local check = H.check
@@ -43,13 +43,14 @@ if p then
     p:close()
 end
 
--- none of these is already in vanta-core
+-- vanta-core has these items, defined exactly once (they were copied from this file into its shared items)
 local f = io.open('../vanta-core/shared/items.lua', 'rb')
 if f then
     local core = f:read('a')
     f:close()
     for key in pairs(items) do
-        check(key .. ' isn\'t already a vanta-core item', not core:find("name%s*=%s*'" .. key .. "'"))
+        local _, count = core:gsub("name%s*=%s*'" .. key .. "'", '')
+        check(key .. ' is in vanta-core once', count == 1, count)
     end
 end
 
